@@ -33,139 +33,109 @@ article{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;borde
 article h3{font-size:18px;line-height:1.3;margin:2px 0 4px}article h3 a{color:var(--ink);text-decoration:none}article h3 a:hover{text-decoration:underline}
 article p{margin:0;color:var(--doux);font-size:15px;overflow-wrap:anywhere}.src{font-size:14px;color:var(--doux)}.src b{color:var(--lien)}
 article img{width:104px;height:78px;object-fit:cover;border-radius:8px}
+.aussi{margin-top:8px!important}.aussi a{display:block;padding:5px 0;overflow-wrap:anywhere}.aussi b{color:var(--ink)}summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:600;font-size:15px}.nb{display:inline-block;background:var(--rouge);color:#fff;border-radius:5px;padding:1px 7px;font-weight:600}
 .vide{color:var(--doux);margin:4px 0 12px}
-#medias div{display:grid;grid-template-columns:minmax(90px,150px) 1fr 24px;gap:10px;align-items:center;padding:4px 0;font-size:15px}#medias i{height:12px;background:var(--rouge);border-radius:3px}
+#medias div{display:grid;grid-template-columns:minmax(90px,150px) 1fr 34px;gap:10px;align-items:center;padding:4px 0;font-size:15px}#medias i{height:12px;background:var(--rouge);border-radius:3px}
 .carte label{display:block;font-weight:600;margin:14px 0 4px}.carte input:not([type=checkbox]),.carte textarea,.carte select{width:100%}.carte p{margin:6px 0;color:var(--doux);font-size:15px}
 .rang{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
-#cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}#cats label{display:flex;gap:10px;align-items:center;min-height:44px;margin:0;font-weight:400}#cats input{width:22px;height:22px;min-height:0;accent-color:#d3202f}
+.cases{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.cases label{display:flex;gap:10px;align-items:center;min-height:44px;margin:0;font-weight:400}.cases input{width:22px;height:22px;min-height:0;accent-color:#d3202f}
 footer{border-top:1px solid var(--trait);margin-top:30px;padding:16px 0 calc(30px + env(safe-area-inset-bottom));color:var(--doux);font-size:14px}
 </style></head><body>
 <header><div class="l"><div class="haut"><h1>Les nouvelles d'hier</h1><button id="regl" aria-expanded="false">Réglages</button></div>
 <div class="ephe"><button id="avant" aria-label="Jour précédent">‹</button><div class="feuille" aria-live="polite"><i></i><span id="jour"></span><b id="num"></b><span id="mois"></span></div><button id="apres" aria-label="Jour suivant">›</button></div></div></header>
 <nav aria-label="Rubriques"><div class="l" id="menu"></div></nav>
 <main class="l">
-<section class="carte" id="cfg" hidden><h2>Réglages</h2>
-<form id="form"><label for="cle">Clé TheNews (api_token)</label><input id="cle" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
-<p>Elle est dans ton tableau de bord sur <a href="https://www.thenewsapi.com/" target="_blank" rel="noopener">thenewsapi.com</a>. Elle reste sur cet appareil et n'est envoyée qu'à TheNews.</p>
-<label for="mode">Sources</label><select id="mode"><option value="panel">Mon panel de médias</option><option value="large">Toute la presse française</option></select>
-<label for="panel">Mon panel</label><textarea id="panel" rows="3" autocapitalize="off" spellcheck="false"></textarea><p>Sites séparés par des virgules. Mélange des sensibilités différentes pour un fil équilibré.</p>
-<label>Rubriques</label><div id="cats"></div><p>Une rubrique coûte une requête par jour affiché. L'offre gratuite en donne 25 par jour.</p>
-<div class="rang"><button class="fort">Enregistrer</button><button type="button" id="demo">Voir un exemple</button><button type="button" id="oubli">Effacer la clé</button></div></form></section>
-<p id="etat" role="status"></p><div id="fil"></div>
-<section id="part" hidden><h2>Qui parle ?</h2><p class="vide">Nombre d'articles par média ce jour-là.</p><div id="medias"></div></section>
-<div class="rang"><button id="recharge" hidden>Recharger ce jour</button></div>
+<section class="carte" id="cfg" hidden><h2>Réglages</h2><label>Médias</label><div class="cases" id="cm"></div><label>Rubriques</label><div class="cases" id="cc"></div></section>
+<p id="etat" role="status">Chargement…</p><div id="fil"></div>
+<section id="part" hidden><h2>Qui parle ?</h2><p class="vide">Articles publiés ce jour-là par média, d'après leurs flux.</p><div id="medias"></div></section>
 </main>
-<footer><div class="l">Articles fournis par TheNews API. Les titres et extraits appartiennent à leurs médias. <span id="compte"></span></div></footer>
+<footer><div class="l">Titres et extraits issus des flux RSS des médias, qui en gardent les droits. L'ordre dépend du nombre de médias qui traitent un sujet ; le rapprochement est automatique et peut se tromper.</div></footer>
 <script>
 {
 const $=i=>document.getElementById(i);
-const API='https://api.thenewsapi.com/v1/news/top';
-const CATS=[['general','À la une'],['politics','Politique'],['business','Économie'],['science','Sciences'],['health','Santé'],['tech','Tech'],['entertainment','Culture'],['sports','Sport'],['food','Cuisine'],['travel','Voyage']];
-const NOMS={'francetvinfo.fr':'franceinfo','franceinfo.fr':'franceinfo','france24.com':'France 24','lemonde.fr':'Le Monde','lefigaro.fr':'Le Figaro','liberation.fr':'Libération','lesechos.fr':'Les Échos','ouest-france.fr':'Ouest-France'};
-const PANEL='francetvinfo.fr, franceinfo.fr, france24.com, lemonde.fr, lefigaro.fr, liberation.fr, lesechos.fr, ouest-france.fr';
-const mem={};
-const lire=(k,d)=>{try{const v=localStorage.getItem('hier.'+k);return v==null?(k in mem?mem[k]:d):JSON.parse(v)}catch{return k in mem?mem[k]:d}};
-const ecrire=(k,v)=>{mem[k]=v;try{localStorage.setItem('hier.'+k,JSON.stringify(v))}catch{}};
+const RUB=[['politique','Politique'],['monde','Monde'],['economie','Économie'],['planete','Planète'],['sciences','Sciences'],['sante','Santé'],['tech','Tech'],['culture','Culture'],['sport','Sport'],['autre','Société et divers']];
+const MED=['franceinfo','France 24','Le Monde','Le Figaro','Libération','La Tribune','Ouest-France'];
+const PAS=5,NUNE=8;
+let non=[];try{for(const k of['cfg','jours','compte'])localStorage.removeItem('hier.'+k);non=JSON.parse(localStorage.getItem('hier.non'))||[]}catch{}
 const el=(t,x,p={})=>Object.assign(document.createElement(t),x==null?{}:{textContent:x},p);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const midi=s=>new Date(s+'T12:00:00');
 const plus=(s,n)=>{const d=midi(s);d.setDate(d.getDate()+n);return iso(d)};
 const hier=()=>plus(iso(new Date()),-1);
-const nom=s=>{const h=String(s||'').toLowerCase().replace(/^www\./,'');const k=Object.keys(NOMS).find(x=>h===x||h.endsWith('.'+x));return k?NOMS[k]:h||'Source inconnue'};
-const web=u=>/^https?:\/\//i.test(u||'');
+let date=hier(),dernierHier=date,tour=0,arts=[],vus={};
 
-let cfg={cle:'',mode:'panel',panel:PANEL,cats:CATS.map(c=>c[0]),...lire('cfg',{})};
-let date=hier(),dernierHier=date,tour=0,demo=false,occupe=false;
-let jours=lire('jours',{});            // { '2026-12-28': { politics:{a:[articles],p:page,large:bool} } }
-
-function garder(){for(const k of Object.keys(jours).sort().slice(0,-14))delete jours[k];ecrire('jours',jours)}
-function compter(){const j=iso(new Date()),c=lire('compte',{});ecrire('compte',{j,n:(c.j===j?c.n:0)+1})}
-function dire(t,err){$('etat').textContent=t||'';$('etat').className=err?'err':''}
-
-async function appel(cat,jour,page,large){
-  const p=new URLSearchParams({api_token:cfg.cle,language:'fr',categories:cat,published_on:jour,limit:3,page});
-  const d=cfg.panel.split(/[\s,;]+/).map(x=>x.toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/.*$/,'')).filter(Boolean);
-  if(large||!d.length)p.set('locale','fr');else p.set('domains',d.join(','));
-  let r;try{r=await fetch(API+'?'+p,{referrerPolicy:'no-referrer'})}catch{throw{code:'reseau'}}
-  compter();
-  let j={};try{j=await r.json()}catch{}
-  if(!r.ok)throw{code:j.error?.code||'http_'+r.status};
-  return(j.data||[]).map(a=>({id:a.uuid||a.url,t:a.title,d:a.description||a.snippet||'',u:a.url,i:a.image_url,h:a.published_at,s:a.source}));
-}
-const ERR={invalid_api_token:'La clé est refusée. Vérifie-la dans les réglages.',usage_limit_reached:'Le quota gratuit du jour est épuisé. Les articles déjà chargés restent lisibles ; réessaie demain.',rate_limit_reached:'Trop de requêtes à la fois. Attends une minute, puis touche « Recharger ce jour ».',endpoint_access_restricted:"Ton offre TheNews ne donne pas accès à ce service.",reseau:"Impossible de joindre TheNews. Vérifie la connexion. Dans l'aperçu de Claude c'est normal : ouvre l'appli depuis GitHub Pages."};
-const erreur=e=>dire(ERR[e.code]||'TheNews a répondu par une erreur ('+(e.code||'inconnue')+'). Réessaie plus tard.',true);
-
+// Lecture directe dans le dépôt : toujours à jour, sans attendre la republication de GitHub Pages
+function adresses(j){const f='data/'+j+'.json',h=location.hostname.match(/^(.+)\.github\.io$/),r=location.pathname.split('/')[1];
+  return[...(h?['https://raw.githubusercontent.com/'+h[1]+'/'+(r&&!r.includes('.')?r:h[0])+'/HEAD/'+f]:[]),f]}
 async function charger(){
-  const moi=++tour,jour=date;
-  if(demo||!cfg.cle){occupe=false;return afficher()}
-  const J=jours[jour]||={};let large=cfg.mode==='large',note='';
-  const reste=CATS.filter(c=>cfg.cats.includes(c[0])&&!J[c[0]]);
-  occupe=reste.length>0;dire('');afficher();
-  try{
-    for(const[i,[c,n]]of reste.entries()){
-      dire('Chargement : '+n+' ('+(i+1)+' sur '+reste.length+')');
-      let a,l=large;
-      try{a=await appel(c,jour,1,large)}catch(e){if(i||large||e.code!=='malformed_parameters')throw e;a=[]}
-      // Premier essai vide avec le panel : on élargit pour ne pas gaspiller le quota
-      if(!i&&!a.length&&!large){large=l=true;note="Ton panel n'a rien donné ce jour-là : voici toute la presse française.";a=await appel(c,jour,1,true)}
-      J[c]={a,p:1,large:l};garder();if(moi!==tour)return;afficher();
-    }
-    dire(note);
-  }catch(e){if(moi!==tour)return;erreur(e)}
-  occupe=false;afficher();
-}
-async function suite(c,large){
-  const jour=date,x=jours[jour][c],l=large||x.large,p=l!==x.large?1:x.p+1;
-  occupe=true;afficher();dire('Chargement…');
-  try{const a=await appel(c,jour,p,l);jours[jour][c]={a:[...x.a,...a],p,large:l,fin:!a.length};garder();dire(a.length?'':'Pas d’autre article dans cette rubrique.')}catch(e){erreur(e)}
-  occupe=false;afficher();
-}
-function exemple(){const o={};CATS.forEach(([c,n],i)=>o[c]={fin:true,a:[0,1,2].map(k=>({id:c+k,t:'Exemple : un titre de la rubrique '+n,d:"Ici viendra l'extrait fourni par le média.",u:'',h:date+'T'+(9+k*4)+':30:00Z',s:'Média '+'ABCD'[(i+k)%4]}))});return o}
+  const moi=++tour;vus={};arts=[];$('etat').textContent='Chargement…';afficher();
+  let ok=false,absent=false;
+  for(const u of adresses(date)){try{const r=await fetch(u);if(r.ok){const j=await r.json();if(moi!==tour)return;arts=j;ok=true;break}absent=absent||r.status===404}catch{}}
+  if(moi!==tour)return;
+  $('etat').textContent=ok?'':absent?"Pas encore de nouvelles pour ce jour. La collecte garde les jours à partir de son premier passage.":"Impossible de charger les nouvelles. Vérifie la connexion, et ouvre l'appli depuis GitHub Pages.";
+  afficher()}
 
-function article(a){
-  const e=el('article'),g=el('div'),h=el('h3'),s=el('div',null,{className:'src'});
-  const q=new Date(a.h);s.append(el('b',nom(a.s)),isNaN(q)?'':' · '+q.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'}));
-  h.append(web(a.u)?el('a',a.t,{href:a.u,target:'_blank',rel:'noopener noreferrer'}):a.t);
-  g.append(s,h);if(a.d)g.append(el('p',a.d.length>220?a.d.slice(0,217).trimEnd()+'…':a.d));e.append(g);
-  if(/^https:/i.test(a.i||'')){const m=el('img',null,{alt:'',loading:'lazy',referrerPolicy:'no-referrer'});m.onerror=()=>m.remove();m.src=a.i;e.append(m)}
+const VIDE=new Set('avec dans pour plus sans sous leur leurs cette sont etre avoir fait faire apres avant entre contre comme mais tout tous toute toutes deux trois quatre cinq encore depuis selon lors dont elle elles nous vous leur quand comment pourquoi quoi aussi tres face vers chez ainsi alors autre autres france francais francaise direct video ans annee decembre'.split(' '));
+const LARGE=new Set('trump macron donald emmanuel etat unis europe europeen francai paris monde noel lundi mardi mercredi jeudi vendredi samedi dimanche decembre janvier president ligue coupe'.split(' '));
+const mots=t=>[...new Set(t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-z0-9]+/).filter(m=>m.length>3&&!VIDE.has(m)).map(m=>m.length>5?m.replace(/(es|s|e)$/,''):m.replace(/s$/,'')))];
+function sujets(l){
+  const N=l.length,df={},W=l.map(a=>mots(a.t+' '+(a.d||''))),NP=new Set(l.flatMap(a=>(a.t+' '+(a.d||'')).match(/(?<=[^.!?:»«“"] |[’'])[A-ZÉÈ][\wÀ-ÿ]{3,}/g)||[]).flatMap(mots)),TT=l.map(a=>new Set(mots(a.t)));
+  // Un nom propre ne s'écrit jamais en minuscule ailleurs
+  l.flatMap(a=>(a.t+' '+(a.d||'')).match(/(?<![\wÀ-ÿ])[a-zà-ÿ][\wÀ-ÿ]{3,}/g)||[]).flatMap(mots).forEach(m=>NP.delete(m));
+  W.forEach(w=>w.forEach(m=>df[m]=(df[m]||0)+1));
+  const p=(m,i)=>Math.log(1+N/df[m])*(NP.has(m)?1.3:1)*(TT[i].has(m)?1:.5),L=W.map((w,i)=>Math.sqrt(w.reduce((s,m)=>s+p(m,i)**2,0))||1),S=W.map(w=>new Set(w)),g=[];
+  // Grand sujet du jour : un même nom propre dans les titres d'au moins 4 médias et 8 articles
+  const gs={};TT.forEach((t,i)=>t.forEach(m=>{if(NP.has(m)&&!LARGE.has(m))(gs[m]||=[]).push(i)}));
+  const pris=new Set();
+  Object.values(gs).filter(x=>x.length>7&&new Set(x.map(i=>l[i].m)).size>3).sort((a,b)=>b.length-a.length).forEach(x=>{
+    x=x.filter(i=>!pris.has(i));if(x.length<8)return;x.forEach(i=>pris.add(i));g.push({i:x.slice(0,8),a:x.map(i=>l[i])})});
+  l.forEach((a,i)=>{if(pris.has(i))return;let best=null,b=.24;
+    for(const x of g)for(const j of x.i){let s=0,k=0;for(const m of W[i])if(S[j].has(m)){s+=p(m,i)*p(m,j);k++}
+      s/=L[i]*L[j];if(k>1&&s>b){b=s;best=x}}
+    if(best){best.a.push(a);if(best.i.length<3)best.i.push(i)}else g.push({i:[i],a:[a]})});
+  const tetes={};
+  g.forEach(x=>{x.m=new Set(x.a.map(a=>a.m)).size;const n={};x.a.forEach(a=>{if(a.c!=='autre')n[a.c]=(n[a.c]||0)+1});x.c=Object.entries(n).sort((a,b)=>b[1]-a[1])[0]?.[0]||'autre'});
+  g.sort((x,y)=>y.m-x.m||y.a.length-x.a.length);
+  // Titre le plus représentatif du groupe
+  g.forEach(x=>{if(x.a.length<3)return;const n={},w=x.a.map(a=>mots(a.t));w.forEach(v=>v.forEach(m=>n[m]=(n[m]||0)+1));x.r=new Map(x.a.map((a,i)=>[a,w[i].reduce((s,m)=>s+n[m]-1,0)/Math.sqrt(w[i].length+3)]))});
+  // L'article mis en tête vient du média le moins souvent mis en avant jusque-là
+  g.forEach(x=>{const n=m=>tetes[m]||0;const q=a=>x.r?.get(a)||0;x.a.sort((a,b)=>n(a.m)-n(b.m)||q(b)-q(a));tetes[x.a[0].m]=n(x.a[0].m)+1});
+  return g}
+// À nombre de médias égal, alterne les médias en tête
+function alterner(g){const r=[],q=g.slice(),n={};while(q.length){const m=q[0].m;let b=0;for(let i=1;i<q.length&&q[i].m===m;i++)if((n[q[i].a[0].m]||0)<(n[q[b].a[0].m]||0))b=i;const[x]=q.splice(b,1);n[x.a[0].m]=(n[x.a[0].m]||0)+1;r.push(x)}return r}
+
+const web=u=>/^https?:\/\//i.test(u||'');
+const lien=(a,...x)=>{const l=el('a',null,web(a.u)?{href:a.u,target:'_blank',rel:'noopener noreferrer'}:{});l.append(...x);return l};
+function carte(x){const a=x.a[0],e=el('article'),g=el('div'),s=el('div',null,{className:'src'}),h=el('h3');
+  s.append(el('b',a.m),' · '+String(a.h).slice(11,16).replace(':',' h ')+' ');if(x.m>1)s.append(el('span',x.m+' médias',{className:'nb'}));
+  h.append(lien(a,a.t));g.append(s,h);if(a.d)g.append(el('p',a.d));
+  const dit=new Set([a.m]),au=x.a.filter(b=>!dit.has(b.m)&&dit.add(b.m));
+  if(au.length){const p=el('div',null,{className:'src aussi'});au.forEach(b=>p.append(lien(b,el('b',b.m),' : '+b.t)));g.append(p)}
+  const reste=x.a.slice(1).filter(b=>!au.includes(b));
+  if(reste.length){const t=el('details'),p=el('div',null,{className:'src aussi'});reste.forEach(b=>p.append(lien(b,el('b',b.m),' : '+b.t)));t.append(el('summary',reste.length>1?reste.length+' autres articles':'1 autre article'),p);g.append(t)}
+  e.append(g);if(/^https:/i.test(a.i||'')){const m=el('img',null,{alt:'',loading:'lazy',referrerPolicy:'no-referrer'});m.onerror=()=>m.remove();m.src=a.i;e.append(m)}
   return e}
 function afficher(){
   const d=midi(date),f=o=>d.toLocaleDateString('fr-FR',o);
   $('jour').textContent=f({weekday:'long'});$('num').textContent=d.getDate();$('mois').textContent=f({month:'long',year:'numeric'});
-  $('apres').disabled=date>=hier();$('avant').disabled=date<=plus(hier(),-29);
-  const J=demo?exemple():jours[date]||{},vus=new Set(),parts={},secs=[],menu=[];
-  for(const[c,n]of CATS){if(!cfg.cats.includes(c)||!J[c])continue;
-    const x=J[c],s=el('section',null,{id:'r-'+c});s.append(el('h2',n));
-    const a=x.a.filter(v=>{const k=v.u||v.id;if(vus.has(k))return false;vus.add(k);return true});
-    a.forEach(v=>{const m=nom(v.s);parts[m]=(parts[m]||0)+1;s.append(article(v))});
-    if(!a.length)s.append(el('p',x.a.length?'Ses articles sont déjà dans une autre rubrique.':'Aucun article trouvé ce jour-là.',{className:'vide'}));
-    if(!demo&&cfg.cle){const r=el('div',null,{className:'rang'});
-      if(x.a.length&&!x.fin)r.append(el('button','3 de plus',{disabled:occupe,onclick:()=>suite(c)}));
-      if(!x.large&&(!x.a.length||x.fin))r.append(el('button','Élargir à toute la presse française',{disabled:occupe,onclick:()=>suite(c,true)}));
-      if(r.children.length)s.append(r)}
-    secs.push(s);menu.push(el('a',n,{href:'#r-'+c}))}
+  $('apres').disabled=date>=hier();$('avant').disabled=date<=plus(hier(),-58);
+  const l=arts.filter(a=>!non.includes(a.m)),g=sujets(l).filter(x=>!non.includes(x.c)),une=g.filter(x=>x.m>1).slice(0,NUNE);
+  const secs=[],menu=[];
+  const sec=(c,n,q,max)=>{if(!q.length)return;const s=el('section',null,{id:'r-'+c});s.append(el('h2',n),...q.slice(0,max).map(carte));
+    if(q.length>max)s.append(el('button','Voir plus ('+(q.length-max)+')',{onclick:()=>{vus[c]=max+10;afficher()}}));
+    secs.push(s);menu.push(el('a',n,{href:'#r-'+c}))};
+  sec('une','À la une',une,NUNE);
+  for(const[c,n]of RUB)sec(c,n,alterner(g.filter(x=>x.c===c&&!une.includes(x))),vus[c]||PAS);
   $('fil').replaceChildren(...secs);$('menu').replaceChildren(...menu);$('menu').parentNode.hidden=!menu.length;
-  const P=Object.entries(parts).sort((a,b)=>b[1]-a[1]),max=P[0]?.[1]||1;$('part').hidden=!P.length;
-  $('medias').replaceChildren(...P.map(([m,k])=>{const r=el('div'),b=el('i');b.style.width=k/max*100+'%';r.append(el('span',m),b,el('span',k));return r}));
-  $('recharge').hidden=demo||!cfg.cle;$('recharge').disabled=occupe;
-  const k=lire('compte',{});$('compte').textContent=k.j===iso(new Date())?'Requêtes envoyées aujourd’hui depuis cet appareil : '+k.n+'.':'';
-  if(demo)dire('Exemple : ces titres et ces médias sont inventés.');else if(!cfg.cle)dire('Colle ta clé TheNews ci-dessus pour charger les nouvelles, ou touche « Voir un exemple ».');
-}
-function reglages(o){$('cfg').hidden=!o;$('regl').setAttribute('aria-expanded',o);$('regl').textContent=o?'Fermer':'Réglages';
-  if(o){$('cle').value=cfg.cle;$('mode').value=cfg.mode;$('panel').value=cfg.panel;
-    $('cats').replaceChildren(...CATS.map(([c,n])=>{const l=el('label');l.append(el('input',null,{type:'checkbox',value:c,checked:cfg.cats.includes(c),id:'c-'+c}),n);return l}))}}
-const aller=n=>{date=plus(date,n);dire('');charger()};
+  const n={};l.forEach(a=>n[a.m]=(n[a.m]||0)+1);const P=Object.entries(n).sort((a,b)=>b[1]-a[1]);$('part').hidden=!P.length;
+  $('medias').replaceChildren(...P.map(([m,k])=>{const r=el('div'),b=el('i');b.style.width=k/P[0][1]*100+'%';r.append(el('span',m),b,el('span',k));return r}))}
+const cases=(id,l)=>$(id).append(...l.map(([c,n])=>{const x=el('label'),i=el('input',null,{type:'checkbox',checked:!non.includes(c)});
+  i.onchange=()=>{non=i.checked?non.filter(v=>v!==c):[...non,c];try{localStorage.setItem('hier.non',JSON.stringify(non))}catch{}afficher()};x.append(i,n);return x}));
+cases('cm',MED.map(m=>[m,m]));cases('cc',RUB);
+const aller=n=>{date=plus(date,n);charger()};
 $('avant').onclick=()=>aller(-1);$('apres').onclick=()=>aller(1);
-$('regl').onclick=()=>{reglages($('cfg').hidden);scrollTo(0,0)};
-$('demo').onclick=()=>{demo=true;tour++;occupe=false;reglages(false);afficher()};
-$('oubli').onclick=()=>{cfg.cle='';ecrire('cfg',cfg);tour++;occupe=false;reglages(true);afficher()};
-$('recharge').onclick=()=>{delete jours[date];garder();charger()};
-$('form').onsubmit=e=>{e.preventDefault();
-  const cats=[...$('cats').querySelectorAll('input:checked')].map(x=>x.value);
-  const n={cle:$('cle').value.trim(),mode:$('mode').value,panel:$('panel').value.trim()||PANEL,cats:cats.length?cats:['general']};
-  if(n.mode!==cfg.mode||n.panel!==cfg.panel){delete jours[date];garder()}
-  cfg=n;ecrire('cfg',cfg);demo=false;dire('');reglages(!cfg.cle);charger()};
-document.addEventListener('visibilitychange',()=>{if(document.hidden||hier()===dernierHier)return;const suivre=date===dernierHier;dernierHier=hier();if(suivre){date=dernierHier;charger()}else afficher()});
-reglages(!cfg.cle);charger();
+$('regl').onclick=()=>{const o=$('cfg').hidden;$('cfg').hidden=!o;$('regl').setAttribute('aria-expanded',o);$('regl').textContent=o?'Fermer':'Réglages';scrollTo(0,0)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden||hier()===dernierHier)return;const suivre=date===dernierHier;dernierHier=hier();if(suivre)date=dernierHier;charger()});
+charger();
 }
 </script></body></html>
