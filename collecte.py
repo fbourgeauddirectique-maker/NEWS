@@ -15,6 +15,16 @@ LIB = "https://www.liberation.fr/arc/outboundfeeds/rss-all/%s?outputType=xml"
 OF = "https://www.ouest-france.fr/rss/%s"
 # média, rubrique, adresse. Les rubriques précises d'abord, « autre » (flux généraux) à la fin.
 FLUX = [
+    ("Radio Taïwan Int.", "taiwan", "https://www.rti.org.tw/fr/rss"),
+    ("Le Monde", "taiwan", LM % "taiwan"),
+    ("RFI", "asie", "https://www.rfi.fr/fr/asie-pacifique/rss"),
+    ("France 24", "asie", F24 % "asie-pacifique/"),
+    ("Le Monde", "asie", LM % "asie-pacifique"),
+    ("Libération", "asie", LIB % "category/international/asie-pacifique/"),
+    *[("franceinfo", "asie", FI % f"monde/{x}") for x in ("asie", "chine", "japon", "inde", "coree-du-nord")],
+    ("Courrier international", "asie", "https://www.courrierinternational.com/feed/rubrique/asie/rss.xml"),
+    ("Nippon.com", "asie", "https://www.nippon.com/fr/feed/"),
+    ("Yonhap", "asie", "https://fr.yna.co.kr/RSS/news.xml"),
     *[("franceinfo", c, FI % x) for c, x in [("politique", "politique"), ("monde", "monde"), ("economie", "economie"), ("sciences", "sciences"), ("sante", "sante"), ("culture", "culture"), ("sport", "sports")]],
     *[("France 24", c, F24 % x) for c, x in [("sport", "sports/"), ("culture", "culture/")]],
     *[("Le Monde", c, LM % x) for c, x in [("politique", "politique"), ("monde", "international"), ("economie", "economie"), ("planete", "planete"), ("sciences", "sciences"), ("sante", "sante"), ("tech", "pixels"), ("culture", "culture"), ("sport", "sport")]],
@@ -27,6 +37,10 @@ FLUX = [
     ("Libération", "autre", LIB % ""), ("Ouest-France", "autre", OF % "une"),
 ]
 PARIS = ZoneInfo("Europe/Paris")
+TAIWAN = re.compile(r"\b(ta[iï]wan\w*|ta[iï]pei)\b", re.I)
+ASIE = re.compile(r"\b(asie|asiatiques?|chine|chinoise?s?|p[ée]kin|xi jinping|hong-?\s?kong\w*|tibet\w*|japon|japonaise?s?|tokyo|cor[ée]e|(?:sud|nord)-cor[ée]en\w*|s[ée]oul|pyongyang|inde|new delhi|pakistan\w*|bangladesh\w*|n[ée]pal\w*|sri lanka\w*|birman\w*|tha[iï]land\w*|bangkok|vietnam\w*|cambodg\w*|laos|malaisie|singapour\w*|indon[ée]si\w*|philippin\w*|mongolie)\b", re.I)
+# Rubrique la plus précise gagnante quand un article paraît dans plusieurs flux
+RANG = {"autre": 0, "monde": 1, "asie": 3, "taiwan": 4}
 DOSSIER = Path(__file__).resolve().parent / "data"
 
 
@@ -48,14 +62,24 @@ def lire(flux):
     for it in racine.iter("item"):
         try:
             d = parsedate_to_datetime(it.findtext("pubDate").strip()).astimezone(PARIS)
-            u = it.findtext("link").strip().split("#")[0].split("?")[0]
+            u = it.findtext("link").strip().split("#")[0]
+            u = re.sub(r"[?&](utm_|xtor)[^&]*", "", u)
             t = propre(it.findtext("title"))
         except Exception:
             continue
+        if media.startswith("Radio Ta"):
+            t = re.sub(r"^\[[^\]]*\]\s*", "", t)
+        if media == "Yonhap":
+            t = re.sub(r"^(\([A-Z0-9 -]+\)\s*)+", "", t)
+        c = rub
+        if TAIWAN.search(t) and rub in ("autre", "monde", "asie"):
+            c = "taiwan"
+        elif ASIE.search(t) and rub in ("autre", "monde"):
+            c = "asie"
         if not t or not u.startswith("http"):
             continue
         img = next((x.get("url") for x in it.iter() if x.tag.split("}")[-1] in ("content", "thumbnail", "enclosure") and x.get("url")), "")
-        res.append({"m": media, "c": rub, "t": t, "d": propre(it.findtext("description"), 200), "u": u, "i": img, "h": d.isoformat(timespec="minutes")})
+        res.append({"m": media, "c": c, "t": t, "d": propre(it.findtext("description"), 200), "u": u, "i": img, "h": d.isoformat(timespec="minutes")})
     return res
 
 
@@ -76,7 +100,7 @@ def main():
         tous = {a["u"]: a for a in (json.loads(f.read_text("utf-8")) if f.exists() else [])}
         for a in jours.get(j, []):
             v = tous.get(a["u"])
-            if not v or (v["c"] == "autre" and a["c"] != "autre"):
+            if not v or RANG.get(a["c"], 2) > RANG.get(v["c"], 2):
                 tous[a["u"]] = a
         if tous:
             lignes = ",\n".join(json.dumps(a, ensure_ascii=False) for a in sorted(tous.values(), key=lambda a: (a["h"], a["u"])))

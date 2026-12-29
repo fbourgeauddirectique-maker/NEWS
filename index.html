@@ -53,8 +53,8 @@ footer{border-top:1px solid var(--trait);margin-top:30px;padding:16px 0 calc(30p
 <script>
 {
 const $=i=>document.getElementById(i);
-const RUB=[['politique','Politique'],['monde','Monde'],['economie','Économie'],['planete','Planète'],['sciences','Sciences'],['sante','Santé'],['tech','Tech'],['culture','Culture'],['sport','Sport'],['autre','Société et divers']];
-const MED=['franceinfo','France 24','Le Monde','Le Figaro','Libération','La Tribune','Ouest-France'];
+const RUB=[['politique','Politique'],['monde','Monde'],['taiwan','Taïwan'],['asie','Asie'],['economie','Économie'],['planete','Planète'],['sciences','Sciences'],['sante','Santé'],['tech','Tech'],['culture','Culture'],['sport','Sport'],['autre','Société et divers']];
+const MED=['franceinfo','France 24','Le Monde','Le Figaro','Libération','La Tribune','Ouest-France','RFI','Courrier international','Radio Taïwan Int.','Nippon.com','Yonhap'];
 const PAS=5,NUNE=8;
 let non=[];try{for(const k of['cfg','jours','compte'])localStorage.removeItem('hier.'+k);non=JSON.parse(localStorage.getItem('hier.non'))||[]}catch{}
 const el=(t,x,p={})=>Object.assign(document.createElement(t),x==null?{}:{textContent:x},p);
