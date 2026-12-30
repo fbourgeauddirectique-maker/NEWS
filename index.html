@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Les nouvelles d'hier</title>
+<title>Les nouvelles</title>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Hier"><meta name="theme-color" content="#d3202f">
+<meta name="apple-mobile-web-app-title" content="Nouvelles"><meta name="theme-color" content="#d3202f">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
 <style>
@@ -19,6 +19,7 @@ button{cursor:pointer;font-weight:600}button:disabled{opacity:.45;cursor:default
 header{background:var(--rouge);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 0 26px}
 .haut{display:flex;justify-content:space-between;align-items:center;gap:12px}h1{font-size:24px;line-height:1.1;margin:0;font-weight:800}
 header button{background:#fff;color:#1b1b1f;border:0}
+.choix{display:grid;grid-template-columns:1fr 1fr;gap:4px;max-width:382px;margin:16px auto 0;background:#7e0f1a;border-radius:12px;padding:4px}.choix button{background:none;color:#fff}.choix button[aria-pressed=true]{background:#fff;color:#1b1b1f}
 .ephe{display:grid;grid-template-columns:52px minmax(0,250px) 52px;justify-content:center;align-items:center;gap:14px;margin-top:20px}
 .ephe>button{height:52px;padding:0;font-size:24px}
 .feuille{background:#fff;color:#1b1b1f;text-align:center;border-radius:4px 4px 12px 12px;padding:0 10px 14px;box-shadow:0 5px 0 #f3d5d8,0 10px 0 #e2aeb4}
@@ -41,7 +42,8 @@ article img{width:104px;height:78px;object-fit:cover;border-radius:8px}
 .cases{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.cases label{display:flex;gap:10px;align-items:center;min-height:44px;margin:0;font-weight:400}.cases input{width:22px;height:22px;min-height:0;accent-color:#d3202f}
 footer{border-top:1px solid var(--trait);margin-top:30px;padding:16px 0 calc(30px + env(safe-area-inset-bottom));color:var(--doux);font-size:14px}
 </style></head><body>
-<header><div class="l"><div class="haut"><h1>Les nouvelles d'hier</h1><button id="regl" aria-expanded="false">Réglages</button></div>
+<header><div class="l"><div class="haut"><h1 id="tit">Les nouvelles du jour</h1><button id="regl" aria-expanded="false">Réglages</button></div>
+<div class="choix" role="group" aria-label="Jour affiché"><button id="bauj">Aujourd'hui</button><button id="bhier">Hier</button></div>
 <div class="ephe"><button id="avant" aria-label="Jour précédent">‹</button><div class="feuille" aria-live="polite"><i></i><span id="jour"></span><b id="num"></b><span id="mois"></span></div><button id="apres" aria-label="Jour suivant">›</button></div></div></header>
 <nav aria-label="Rubriques"><div class="l" id="menu"></div></nav>
 <main class="l">
@@ -61,17 +63,39 @@ const el=(t,x,p={})=>Object.assign(document.createElement(t),x==null?{}:{textCon
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const midi=s=>new Date(s+'T12:00:00');
 const plus=(s,n)=>{const d=midi(s);d.setDate(d.getDate()+n);return iso(d)};
-const hier=()=>plus(iso(new Date()),-1);
-let date=hier(),dernierHier=date,tour=0,arts=[],vus={};
+const auj=()=>iso(new Date()),hier=()=>plus(auj(),-1);
+let date=auj(),dernierJour=date,lu=0,tour=0,arts=[],vus={};
 
 // Lecture directe dans le dépôt : toujours à jour, sans attendre la republication de GitHub Pages
 function adresses(j){const f='data/'+j+'.json',h=location.hostname.match(/^(.+)\.github\.io$/),r=location.pathname.split('/')[1];
   return[...(h?['https://raw.githubusercontent.com/'+h[1]+'/'+(r&&!r.includes('.')?r:h[0])+'/HEAD/'+f]:[]),f]}
+// franceinfo accepte la lecture directe : ses derniers articles complètent la journée en cours
+const DIRECT=[['titres','autre'],['politique','politique'],['monde','monde'],['economie','economie'],['sciences','sciences'],['sante','sante'],['culture','culture'],['sports','sport']];
+const TAIWAN=/ta[iï]wan|ta[iï]pei/i,ASIE=/(?<![\wÀ-ÿ])(asie|asiatiques?|chine|chinoise?s?|p[ée]kin|hong-?\s?kong|tibet|japon|japonaise?s?|tokyo|cor[ée]e|(sud|nord)-cor[ée]en\w*|s[ée]oul|pyongyang|inde|pakistan|bangladesh|n[ée]pal|birmanie|tha[iï]lande|vietnam|cambodge|indon[ée]sie|philippines)(?![\wÀ-ÿ])/i;
+const brut=h=>(new DOMParser().parseFromString(h||'','text/html').body.textContent||'').replace(/\s+/g,' ').trim();
+const paris=d=>d.toLocaleString('sv-SE',{timeZone:'Europe/Paris'}).replace(' ','T').slice(0,16);
+async function direct(j){
+  const lots=await Promise.all(DIRECT.map(async([x,c])=>{const k=new AbortController,t=setTimeout(()=>k.abort(),8000);
+    try{const r=await fetch('https://www.francetvinfo.fr/'+x+'.rss',{signal:k.signal,cache:'no-store'});if(!r.ok)return[];
+      return[...new DOMParser().parseFromString(await r.text(),'text/xml').querySelectorAll('item')].flatMap(i=>{const v=n=>i.getElementsByTagName(n)[0]?.textContent?.trim()||'',d=new Date(v('pubDate'));if(isNaN(d))return[];
+        const h=paris(d),t=brut(v('title')),u=v('link').split('#')[0].replace(/[?&](utm_|xtor)[^&]*/g,'');if(h.slice(0,10)!==j||!t||!web(u))return[];
+        const e=brut(v('description'));return[{m:'franceinfo',c:TAIWAN.test(t)?'taiwan':ASIE.test(t)&&(c==='autre'||c==='monde')?'asie':c,t,d:e.length>200?e.slice(0,200).replace(/ \S*$/,'')+'…':e,u,i:i.getElementsByTagName('enclosure')[0]?.getAttribute('url')||'',h}]})}
+    catch{return[]}finally{clearTimeout(t)}}));
+  const m=new Map;for(const a of lots.flat()){const v=m.get(a.u);if(!v||v.c==='autre')m.set(a.u,a)}return[...m.values()]}
+const nomJour=()=>date===auj()?"du jour":date===hier()?"d'hier":'';
+function bilan(){if(date!==auj())return'';const h=arts.reduce((x,a)=>String(a.h)>x?String(a.h):x,'').slice(11,16).replace(':',' h ');
+  return!arts.length?'Rien de paru pour le moment. Les nouvelles d\'hier sont complètes, touchez « Hier ».':arts.length<15?'La journée commence : '+arts.length+(arts.length>1?' articles':' article')+' pour l\'instant. Dernier à '+h+'.':'Journée en cours, dernier article à '+h+'.'}
 async function charger(){
-  const moi=++tour;vus={};arts=[];$('etat').textContent='Chargement…';afficher();
+  const moi=++tour;lu=Date.now();vus={};arts=[];$('etat').textContent='Chargement…';afficher();
   let ok=false,absent=false;
-  for(const u of adresses(date)){try{const r=await fetch(u);if(r.ok){const j=await r.json();if(moi!==tour)return;arts=j;ok=true;break}absent=absent||r.status===404}catch{}}
+  for(const u of adresses(date)){try{const r=await fetch(date===auj()?u+'?t='+Math.floor(Date.now()/12e4):u);if(r.ok){const j=await r.json();if(moi!==tour)return;arts=j;ok=true;break}absent=absent||r.status===404}catch{}}
   if(moi!==tour)return;
+  if(date===auj()){
+    const j=date;if(ok){$('etat').textContent=bilan();afficher()}
+    const n=await direct(j);if(moi!==tour)return;
+    const cle=a=>a.u.split('?')[0],vu=new Set(arts.map(cle)),plusN=n.filter(a=>!vu.has(cle(a)));
+    if(plusN.length||!ok){arts=[...arts,...plusN];ok=ok||absent||n.length>0}
+    if(ok){$('etat').textContent=bilan();if(plusN.length||!arts.length)afficher();return}}
   $('etat').textContent=ok?'':absent?"Pas encore de nouvelles pour ce jour. La collecte garde les jours à partir de son premier passage.":"Impossible de charger les nouvelles. Vérifie la connexion, et ouvre l'appli depuis GitHub Pages.";
   afficher()}
 
@@ -118,7 +142,7 @@ function carte(x){const a=x.a[0],e=el('article'),g=el('div'),s=el('div',null,{cl
 function afficher(){
   const d=midi(date),f=o=>d.toLocaleDateString('fr-FR',o);
   $('jour').textContent=f({weekday:'long'});$('num').textContent=d.getDate();$('mois').textContent=f({month:'long',year:'numeric'});
-  $('apres').disabled=date>=hier();$('avant').disabled=date<=plus(hier(),-58);
+  $('apres').disabled=date>=auj();$('tit').textContent=nomJour()?'Les nouvelles '+nomJour():'Les nouvelles';$('bauj').setAttribute('aria-pressed',date===auj());$('bhier').setAttribute('aria-pressed',date===hier());$('avant').disabled=date<=plus(hier(),-58);
   const l=arts.filter(a=>!non.includes(a.m)),g=sujets(l).filter(x=>!non.includes(x.c)),une=g.filter(x=>x.m>1).slice(0,NUNE);
   const secs=[],menu=[];
   const sec=(c,n,q,max)=>{if(!q.length)return;const s=el('section',null,{id:'r-'+c});s.append(el('h2',n),...q.slice(0,max).map(carte));
@@ -135,7 +159,10 @@ cases('cm',MED.map(m=>[m,m]));cases('cc',RUB);
 const aller=n=>{date=plus(date,n);charger()};
 $('avant').onclick=()=>aller(-1);$('apres').onclick=()=>aller(1);
 $('regl').onclick=()=>{const o=$('cfg').hidden;$('cfg').hidden=!o;$('regl').setAttribute('aria-expanded',o);$('regl').textContent=o?'Fermer':'Réglages';scrollTo(0,0)};
-document.addEventListener('visibilitychange',()=>{if(document.hidden||hier()===dernierHier)return;const suivre=date===dernierHier;dernierHier=hier();if(suivre)date=dernierHier;charger()});
+$('bauj').onclick=()=>{date=auj();charger()};$('bhier').onclick=()=>{date=hier();charger()};
+// Au retour dans l'appli : change de jour après minuit, sinon rafraîchit la journée en cours toutes les 10 minutes
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;const neuf=auj()!==dernierJour;
+  if(neuf){const suivre=date===dernierJour;dernierJour=auj();if(suivre)date=dernierJour;charger()}else if(date===auj()&&Date.now()-lu>6e5)charger()});
 charger();
 }
 </script></body></html>
