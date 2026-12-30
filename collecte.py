@@ -1,5 +1,5 @@
 """Collecte les flux RSS et range les articles par jour (heure de Paris) dans data/AAAA-MM-JJ.json."""
-import html, json, re, sys, urllib.request
+import html, json, re, sys, unicodedata, urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -13,10 +13,16 @@ LM = "https://www.lemonde.fr/%s/rss_full.xml"
 FIG = "https://www.lefigaro.fr/rss/figaro_%s.xml"
 LIB = "https://www.liberation.fr/arc/outboundfeeds/rss-all/%s?outputType=xml"
 OF = "https://www.ouest-france.fr/rss/%s"
+GG = "https://news.google.com/rss/search?q=%s&hl=fr&gl=FR&ceid=FR:fr"
 # média, rubrique, adresse. Les rubriques précises d'abord, « autre » (flux généraux) à la fin.
 FLUX = [
     ("Radio Taïwan Int.", "taiwan", "https://www.rti.org.tw/fr/rss"),
     ("Le Monde", "taiwan", LM % "taiwan"),
+    # Secours : le site de Radio Taïwan ne répond pas toujours à GitHub, Google Actualités reprend ses articles
+    ("Google", "taiwan", GG % "site:rti.org.tw/fr+when:2d"),
+    ("Google", "taiwan", GG % "intitle:Ta%C3%AFwan+when:2d"),
+    ("Google", "taiwan", GG % "intitle:ta%C3%AFwanais+when:2d"),
+    ("RFI", "taiwan", "https://www.rfi.fr/fr/tag/ta%C3%AFwan/rss"),
     ("RFI", "asie", "https://www.rfi.fr/fr/asie-pacifique/rss"),
     ("France 24", "asie", F24 % "asie-pacifique/"),
     ("Le Monde", "asie", LM % "asie-pacifique"),
@@ -39,6 +45,9 @@ FLUX = [
 PARIS = ZoneInfo("Europe/Paris")
 TAIWAN = re.compile(r"\b(ta[iï]wan\w*|ta[iï]pei)\b", re.I)
 ASIE = re.compile(r"\b(asie|asiatiques?|chine|chinoise?s?|p[ée]kin|xi jinping|hong-?\s?kong\w*|tibet\w*|japon|japonaise?s?|tokyo|cor[ée]e|(?:sud|nord)-cor[ée]en\w*|s[ée]oul|pyongyang|inde|new delhi|pakistan\w*|bangladesh\w*|n[ée]pal\w*|sri lanka\w*|birman\w*|tha[iï]land\w*|bangkok|vietnam\w*|cambodg\w*|laos|malaisie|singapour\w*|indon[ée]si\w*|philippin\w*|mongolie)\b", re.I)
+# Médias francophones retenus parmi les résultats de Google Actualités
+RETENUS = {"La Croix", "Les Echos", "Euronews.com", "Euronews", "TV5MONDE", "TV5MONDE Info", "L'Express", "Le Point", "20 Minutes", "BFM", "BFMTV", "RTBF", "RTS", "rts.ch", "Radio-Canada", "La Presse", "Le Devoir", "Le Soir", "Le Temps", "L'Humanité", "Challenges", "Capital", "TF1 Info", "Le HuffPost", "Asialyst", "RFI", "France 24", "Franceinfo", "franceinfo", "Le Monde", "Le Monde.fr", "Le Figaro", "Libération", "Ouest-France", "Courrier international", "La Tribune", "La Libre.be", "Sud Ouest", "Le Parisien", "L'Orient-Le Jour", "Le Grand Continent", "IRIS", "Yahoo Actualités"}
+ALIAS = {"Le Monde.fr": "Le Monde", "Franceinfo": "franceinfo", "Euronews.com": "Euronews", "TV5MONDE Info": "TV5MONDE", "rts.ch": "RTS", "BFM": "BFMTV"}
 # Rubrique la plus précise gagnante quand un article paraît dans plusieurs flux
 RANG = {"autre": 0, "monde": 1, "asie": 3, "taiwan": 4}
 DOSSIER = Path(__file__).resolve().parent / "data"
@@ -50,13 +59,21 @@ def propre(s, n=0):
     return s if not n or len(s) <= n else s[:n].rsplit(" ", 1)[0] + "…"
 
 
+ECHECS = {}
+
+
+def cle(t):
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFD", t.lower()))[:60]
+
+
 def lire(flux):
     media, rub, url = flux
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; NouvellesDHier/2.0)"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; NouvellesDHier/2.0)", "Accept": "application/rss+xml, application/xml, text/xml, */*", "Accept-Language": "fr"})
         racine = ET.fromstring(urllib.request.urlopen(req, timeout=25).read())
     except Exception as e:
         print("ECHEC", url, e)
+        ECHECS[url] = f"{type(e).__name__} {getattr(e, 'code', '')}".strip()
         return None
     res = []
     for it in racine.iter("item"):
@@ -67,7 +84,18 @@ def lire(flux):
             t = propre(it.findtext("title"))
         except Exception:
             continue
-        if media.startswith("Radio Ta"):
+        nom, resume = media, propre(it.findtext("description"), 200)
+        if media == "Google":
+            src = (it.findtext("source") or "").strip()
+            t = t.removesuffix(" - " + src).strip()
+            nom = "Radio Taïwan Int." if src.lower().startswith("rti") else ALIAS.get(src, src)
+            if nom != "Radio Taïwan Int." and (src not in RETENUS or not TAIWAN.search(t)):
+                continue
+            # Pages de rubrique ou d'émission, pas des articles
+            if re.search(r"Radio Taiwan International|^#|^Emissions$|^Programme du jour|^Journal de l.actualit", t):
+                continue
+            resume = ""
+        if nom.startswith("Radio Ta"):
             t = re.sub(r"^\[[^\]]*\]\s*", "", t)
         if media == "Yonhap":
             t = re.sub(r"^(\([A-Z0-9 -]+\)\s*)+", "", t)
@@ -79,7 +107,7 @@ def lire(flux):
         if not t or not u.startswith("http"):
             continue
         img = next((x.get("url") for x in it.iter() if x.tag.split("}")[-1] in ("content", "thumbnail", "enclosure") and x.get("url")), "")
-        res.append({"m": media, "c": c, "t": t, "d": propre(it.findtext("description"), 200), "u": u, "i": img, "h": d.isoformat(timespec="minutes")})
+        res.append({"m": nom, "c": c, "t": t, "d": resume, "u": u, "i": img, "h": d.isoformat(timespec="minutes")})
     return res
 
 
@@ -102,10 +130,24 @@ def main():
             v = tous.get(a["u"])
             if not v or RANG.get(a["c"], 2) > RANG.get(v["c"], 2):
                 tous[a["u"]] = a
+        # Un même titre du même média peut arriver par Google et par son propre flux : on garde le lien direct
+        directs = {(a["m"], cle(a["t"])): a for a in tous.values() if "news.google.com" not in a["u"]}
+        vus = set()
+        for a in sorted(tous.values(), key=lambda a: a["u"]):
+            if "news.google.com" in a["u"]:
+                k = (a["m"], cle(a["t"]))
+                if k in directs or k in vus:
+                    d = directs.get(k)
+                    if d:
+                        d["c"] = "taiwan"
+                    del tous[a["u"]]
+                vus.add(k)
         if tous:
             lignes = ",\n".join(json.dumps(a, ensure_ascii=False) for a in sorted(tous.values(), key=lambda a: (a["h"], a["u"])))
             f.write_text("[\n" + lignes + "\n]\n", "utf-8")
         print(j, len(tous), "articles")
+    # Journaux qui n'ont pas répondu, pour comprendre une rubrique vide
+    (DOSSIER / "echecs.json").write_text(json.dumps(ECHECS, ensure_ascii=False, indent=1, sort_keys=True) + "\n", "utf-8")
     for f in DOSSIER.glob("????-??-??.json"):
         if f.stem < str(auj - timedelta(60)):
             f.unlink()

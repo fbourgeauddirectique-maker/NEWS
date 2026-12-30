@@ -145,7 +145,7 @@ function afficher(){
   $('apres').disabled=date>=auj();$('tit').textContent=nomJour()?'Les nouvelles '+nomJour():'Les nouvelles';$('bauj').setAttribute('aria-pressed',date===auj());$('bhier').setAttribute('aria-pressed',date===hier());$('avant').disabled=date<=plus(hier(),-58);
   const l=arts.filter(a=>!non.includes(a.m)),g=sujets(l).filter(x=>!non.includes(x.c)),une=g.filter(x=>x.m>1).slice(0,NUNE);
   const secs=[],menu=[];
-  const sec=(c,n,q,max)=>{if(!q.length)return;const s=el('section',null,{id:'r-'+c});s.append(el('h2',n),...q.slice(0,max).map(carte));
+  const sec=(c,n,q,max)=>{const creux=!q.length&&c==='taiwan'&&arts.length&&!non.includes(c);if(!q.length&&!creux)return;const s=el('section',null,{id:'r-'+c});s.append(el('h2',n),...q.slice(0,max).map(carte));if(creux)s.append(el('p',date===auj()?"Pas encore d'article sur Taïwan aujourd'hui.":"Aucun article sur Taïwan ce jour-là.",{className:'vide'}));
     if(q.length>max)s.append(el('button','Voir plus ('+(q.length-max)+')',{onclick:()=>{vus[c]=max+10;afficher()}}));
     secs.push(s);menu.push(el('a',n,{href:'#r-'+c}))};
   sec('une','À la une',une,NUNE);
